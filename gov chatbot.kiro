@@ -1,0 +1,45 @@
+project:
+  name: gov-bot
+  description: "A government chatbot integrating AWS S3 datasets and Amazon Bedrock LLM"
+
+services:
+  - name: backend
+    type: flask
+    routes:
+      - path: /
+        method: GET
+        handler: render index.html
+      - path: /ask
+        method: POST
+        handler: |
+          # Fetch user question
+          user_question = request.json.get("question")
+          
+          # List datasets in S3
+          s3_objects = s3_client.list_objects_v2(Bucket="gov-chatbot-datasets-manognya")
+          files = [obj['Key'] for obj in s3_objects.get('Contents', [])]
+
+          # Generate prompt for Bedrock
+          prompt = f"""
+          You are a government chatbot.
+          User question: {user_question}
+          Use the datasets: {files}
+          Answer in simple language.
+          """
+
+          # Call Bedrock LLM
+          response = bedrock_client.invoke_model(
+              modelId="anthropic.claude-v2",
+              body=json.dumps({"inputText": prompt}),
+              contentType="application/json"
+          )
+          result = json.loads(response['body'].read())
+          answer = result.get("outputText", "Sorry, I could not answer that.")
+
+          return jsonify({"answer": answer})
+
+frontend:
+  type: html
+  entry: templates/index.html
+  static: static/
+
